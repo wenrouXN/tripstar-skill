@@ -1,0 +1,12 @@
+{
+  "city": "西安",
+  "start_date": "2025-05-01",
+  "end_date": "2025-05-03",
+  "travel_days": 3,
+  "travelers": 2,
+  "transportation": "公共交通",
+  "accommodation": "舒适型酒店",
+  "preferences": ["历史文化", "美食", "博物馆"],
+  "free_text_input": "希望参观兵马俑、大雁塔、古城墙，品尝肉夹馍和羊肉泡馍",
+  "budget_level": "medium"
+}

@@ -1,0 +1,88 @@
+version: '3.8'
+
+services:
+  tripstar:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: tripstar-app
+    restart: unless-stopped
+
+    environment:
+      # 应用配置
+      - APP_NAME=TripStar
+      - APP_VERSION=1.0.0
+      - PORT=7860
+      - HOST=0.0.0.0
+      - WORKERS=4
+
+      # LLM 配置（必填）
+      - LLM_API_KEY=${LLM_API_KEY}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.openai.com/v1}
+      - LLM_MODEL_ID=${LLM_MODEL_ID:-gpt-4o}
+      - LLM_TIMEOUT=${LLM_TIMEOUT:-60}
+
+      # 高德地图配置（必填）
+      - VITE_AMAP_WEB_KEY=${VITE_AMAP_WEB_KEY}
+
+      # Unsplash 图片服务（可选）
+      - UNSPLASH_ACCESS_KEY=${UNSPLASH_ACCESS_KEY:-}
+      - UNSPLASH_SECRET_KEY=${UNSPLASH_SECRET_KEY:-}
+
+      # 日志级别
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+
+      # 数据库配置 (SQLite)
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/data/tripstar.db}
+      - DATABASE_PATH=/app/data/tripstar.db
+
+      # MCP 配置
+      - MCP_SERVER_ENABLED=${MCP_SERVER_ENABLED:-true}
+      - MCP_SERVER_PORT=${MCP_SERVER_PORT:-8080}
+
+    ports:
+      # FastAPI Web 服务
+      - "${TRIPSTAR_PORT:-7860}:7860"
+      # MCP 服务 (可选)
+      - "${MCP_PORT:-8080}:8080"
+
+    volumes:
+      # SQLite 数据持久化
+      - tripstar-data:/app/data
+      # 日志目录
+      - tripstar-logs:/app/logs
+      # 输出目录
+      - ./output:/app/output
+      # 输入目录
+      - ./input:/app/input
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7860/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '2.0'
+        reservations:
+          memory: 512M
+          cpus: '0.5'
+
+    networks:
+      - tripstar-network
+
+# 持久化卷
+volumes:
+  tripstar-data:
+    driver: local
+  tripstar-logs:
+    driver: local
+
+# 网络配置
+networks:
+  tripstar-network:
+    driver: bridge
