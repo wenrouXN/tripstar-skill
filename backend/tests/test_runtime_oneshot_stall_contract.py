@@ -275,7 +275,9 @@ async def test_trip_planner_uses_http_amap_service_results(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_trip_planner_emits_generation_heartbeats_when_llm_is_slow(monkeypatch):
+async def test_trip_planner_keeps_emitting_progress_beyond_95_when_llm_is_slow(
+    monkeypatch,
+):
     fake_service = _RecordingAmapService()
     progress_recorder = _ProgressRecorder()
 
@@ -294,7 +296,7 @@ async def test_trip_planner_emits_generation_heartbeats_when_llm_is_slow(monkeyp
 
     async def _patched_sleep(seconds: float):
         if seconds >= 5:
-            await original_sleep(0)
+            await original_sleep(0.001)
             return
         await original_sleep(seconds)
 
@@ -314,7 +316,7 @@ async def test_trip_planner_emits_generation_heartbeats_when_llm_is_slow(monkeyp
     result = await planner.plan_trip(request, progress_recorder)
 
     assert result.city == "北京"
-    assert progress_recorder.events == [
+    assert progress_recorder.events[:9] == [
         (10, "正在搜索景点..."),
         (30, "正在查询天气..."),
         (50, "正在搜索酒店..."),
@@ -325,6 +327,8 @@ async def test_trip_planner_emits_generation_heartbeats_when_llm_is_slow(monkeyp
         (90, "正在整理最终输出..."),
         (95, "正在校验结果结构..."),
     ]
+    assert any(progress > 95 for progress, _ in progress_recorder.events)
+    assert any(progress == 99 for progress, _ in progress_recorder.events)
 
 
 def test_database_url_resolves_to_container_data_dir_without_double_app(monkeypatch):
