@@ -92,6 +92,7 @@ export interface TripPlanResponse {
   message: string
   data?: TripPlan
   graph_data?: KnowledgeGraphData
+  session_id?: string
 }
 
 // ============ 知识图谱类型 ============

@@ -206,7 +206,7 @@ class ChatService:
             "created_at": message.created_at.isoformat()
             if message.created_at
             else None,
-            "metadata": message.metadata,
+            "metadata": message.message_metadata,
         }
 
 

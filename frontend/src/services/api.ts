@@ -2,7 +2,7 @@ import axios from 'axios'
 import type { TripFormData, TripPlanResponse, TripPlan, KnowledgeGraphData, ChatMessage } from '@/types'
 import { i18n } from '@/i18n'
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
 const t = i18n.global.t
 
 const apiClient = axios.create({
@@ -38,9 +38,9 @@ apiClient.interceptors.response.use(
 )
 
 /**
- * 提交旅行规划任务（立即返回 task_id）
+ * 提交旅行规划任务（立即返回 session_id）
  */
-export async function submitTripPlan(formData: TripFormData): Promise<{ task_id: string }> {
+export async function submitTripPlan(formData: TripFormData): Promise<TripPlanResponse> {
   try {
     const response = await apiClient.post('/api/trip/plan', formData)
     return response.data
@@ -51,11 +51,11 @@ export async function submitTripPlan(formData: TripFormData): Promise<{ task_id:
 }
 
 /**
- * 轮询任务状态
+ * 轮询会话状态
  */
-export async function pollTaskStatus(taskId: string): Promise<any> {
+export async function pollTaskStatus(sessionId: string): Promise<any> {
   try {
-    const response = await apiClient.get(`/api/trip/status/${taskId}`)
+    const response = await apiClient.get(`/api/trip/${sessionId}/status`)
     return response.data
   } catch (error: any) {
     console.error('查询任务状态失败:', error)
@@ -64,25 +64,34 @@ export async function pollTaskStatus(taskId: string): Promise<any> {
 }
 
 /**
- * 生成旅行计划（兼容旧接口，内部使用轮询）
+ * 生成旅行计划（兼容旧接口，内部使用会话轮询）
  */
 export async function generateTripPlan(formData: TripFormData): Promise<TripPlanResponse> {
-  // 1. 提交任务
-  const { task_id } = await submitTripPlan(formData)
+  const response = await submitTripPlan(formData)
+  const sessionId = response.session_id
 
-  // 2. 轮询结果（每3秒）
+  if (!response.success || !sessionId) {
+    throw new Error(response.message || t('api.submitTripPlanFailed'))
+  }
+
   return new Promise((resolve, reject) => {
     const interval = setInterval(async () => {
       try {
-        const status = await pollTaskStatus(task_id)
+        const status = await pollTaskStatus(sessionId)
         if (status.status === 'completed') {
           clearInterval(interval)
-          resolve(status.result)
+          const result = await getResultBySessionId(sessionId)
+          resolve({
+            success: true,
+            message: response.message,
+            data: result.result,
+            graph_data: result.graph_data,
+            session_id: sessionId
+          })
         } else if (status.status === 'failed') {
           clearInterval(interval)
           reject(new Error(status.error || t('api.generateTripPlanFailed')))
         }
-        // status === 'processing' → 继续轮询
       } catch (err) {
         clearInterval(interval)
         reject(err)
@@ -92,7 +101,7 @@ export async function generateTripPlan(formData: TripFormData): Promise<TripPlan
 }
 
 /**
- * 按 task_id 获取结果
+ * 兼容 task 标识的结果查询
  */
 export async function getResultByTaskId(taskId: string): Promise<{
   status: string
@@ -101,7 +110,7 @@ export async function getResultByTaskId(taskId: string): Promise<{
   error?: string
 }> {
   try {
-    const response = await apiClient.get(`/api/trip/result/task/${taskId}`)
+    const response = await apiClient.get(`/api/trip/${taskId}`)
     return response.data
   } catch (error: any) {
     console.error('获取任务结果失败:', error)
@@ -119,7 +128,7 @@ export async function getResultBySessionId(sessionId: string): Promise<{
   error?: string
 }> {
   try {
-    const response = await apiClient.get(`/api/trip/result/session/${sessionId}`)
+    const response = await apiClient.get(`/api/trip/${sessionId}`)
     return response.data
   } catch (error: any) {
     console.error('获取会话结果失败:', error)
@@ -128,7 +137,7 @@ export async function getResultBySessionId(sessionId: string): Promise<{
 }
 
 /**
- * 按 plan_id 获取结果
+ * 兼容 plan 标识的结果查询
  */
 export async function getResultByPlanId(planId: string): Promise<{
   status: string
@@ -137,7 +146,7 @@ export async function getResultByPlanId(planId: string): Promise<{
   error?: string
 }> {
   try {
-    const response = await apiClient.get(`/api/trip/result/plan/${planId}`)
+    const response = await apiClient.get(`/api/trip/${planId}`)
     return response.data
   } catch (error: any) {
     console.error('获取计划结果失败:', error)
@@ -146,15 +155,15 @@ export async function getResultByPlanId(planId: string): Promise<{
 }
 
 /**
- * SSE 订阅任务进度
- * @param taskId 任务ID
+ * SSE 订阅会话进度
+ * @param sessionId 会话ID
  * @param onMessage 收到消息时的回调
  * @param onError 发生错误时的回调
  * @param onComplete 完成时的回调
  * @returns EventSource 实例（可用于手动关闭）
  */
 export function subscribeTaskProgress(
-  taskId: string,
+  sessionId: string,
   onMessage: (data: {
     status: 'processing' | 'completed' | 'failed'
     progress?: number
@@ -166,7 +175,7 @@ export function subscribeTaskProgress(
   onError?: (error: Event) => void,
   onComplete?: () => void
 ): EventSource {
-  const eventSource = new EventSource(`${API_BASE_URL}/api/trip/progress/${taskId}`)
+  const eventSource = new EventSource(`${API_BASE_URL}/api/events/${sessionId}`)
 
   eventSource.onmessage = (event) => {
     try {
@@ -201,7 +210,7 @@ export async function getChatHistory(sessionId: string): Promise<{
   messages: ChatMessage[]
 }> {
   try {
-    const response = await apiClient.get(`/api/chat/history/${sessionId}`)
+    const response = await apiClient.get(`/api/trip/${sessionId}/chat/history`)
     return response.data
   } catch (error: any) {
     console.error('获取聊天历史失败:', error)
@@ -223,13 +232,19 @@ export async function sendChatMessage(
   session_id?: string
 }> {
   try {
-    const response = await apiClient.post('/api/chat/ask', {
+    if (!sessionId) {
+      throw new Error(t('api.sendChatMessageFailed'))
+    }
+
+    const response = await apiClient.post(`/api/trip/${sessionId}/chat`, {
       message,
       trip_plan: tripPlan,
-      history,
-      session_id: sessionId
+      history
     })
-    return response.data
+    return {
+      ...response.data,
+      session_id: sessionId
+    }
   } catch (error: any) {
     console.error('发送聊天消息失败:', error)
     throw new Error(error.response?.data?.detail || error.message || t('api.sendChatMessageFailed'))

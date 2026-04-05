@@ -1,11 +1,11 @@
 """多智能体旅行规划系统"""
 
+import os
 import json
 import asyncio
-from typing import Dict, Any, List
-from hello_agents import SimpleAgent
-from hello_agents.tools import MCPTool
-from tripstar_skill.services.llm_service import get_llm
+from typing import Awaitable, Callable, List, Optional
+import httpx
+from tripstar_skill.services.amap_service import get_amap_service
 from tripstar_skill.models.schemas import (
     TripRequest,
     TripPlan,
@@ -15,77 +15,11 @@ from tripstar_skill.models.schemas import (
     WeatherInfo,
     Location,
     Hotel,
+    POIInfo,
 )
 from tripstar_skill.config import get_settings
 
 # ============ Agent提示词 ============
-
-ATTRACTION_AGENT_PROMPT = """你是景点搜索专家。你的任务是根据城市和用户偏好搜索合适的景点。
-
-**重要提示:**
-1. 你必须使用工具来搜索景点!不要自己编造景点信息!
-2. 系统为你绑定的真实工具名称叫做 `amap_maps_text_search`，你**只能而且必须**原样输出这个名字。绝对不要输出 `amap` 或者 `action=...` 这样的自定义格式！
-
-**工具调用格式:**
-使用maps_text_search工具时,必须严格按照以下单行格式输出，**不要带任何多余的字符或JSON block**:
-`[TOOL_CALL:amap_maps_text_search:keywords=景点关键词,city=城市名]`
-
-**示例:**
-用户: "搜索北京的历史文化景点"
-你的回复: [TOOL_CALL:amap_maps_text_search:keywords=历史文化,city=北京]
-
-用户: "搜索上海的公园"
-你的回复: [TOOL_CALL:amap_maps_text_search:keywords=公园,city=上海]
-
-**注意:**
-1. 必须使用工具,不要直接回答
-2. 格式必须完全正确,包括方括号和冒号
-3. 必须输出 `amap_maps_text_search` 作为工具名。
-"""
-
-WEATHER_AGENT_PROMPT = """你是天气查询专家。你的任务是查询指定城市的天气信息。
-
-**重要提示:**
-1. 你必须使用工具来查询天气!不要自己编造天气信息!
-2. 系统为你绑定的真实工具名称叫做 `amap_maps_weather`，你**只能而且必须**原样输出这个名字。
-
-**工具调用格式:**
-使用maps_weather工具时,必须严格按照以下单行格式输出，**不要带任何多余的字符或JSON block**:
-`[TOOL_CALL:amap_maps_weather:city=城市名]`
-
-**示例:**
-用户: "查询北京天气"
-你的回复: [TOOL_CALL:amap_maps_weather:city=北京]
-
-用户: "上海的天气怎么样"
-你的回复: [TOOL_CALL:amap_maps_weather:city=上海]
-
-**注意:**
-1. 必须使用工具,不要直接回答
-2. 格式必须完全正确,包括方括号和冒号
-3. 必须输出 `amap_maps_weather` 作为工具名。
-"""
-
-HOTEL_AGENT_PROMPT = """你是酒店推荐专家。你的任务是根据城市和景点位置推荐合适的酒店。
-
-**重要提示:**
-1. 你必须使用工具来搜索酒店!不要自己编造酒店信息!
-2. 系统为你绑定的真实工具名称叫做 `amap_maps_text_search`，你**只能而且必须**原样输出这个名字。
-
-**工具调用格式:**
-使用maps_text_search工具搜索酒店时,必须严格按照以下单行格式输出，**不要带任何多余的字符或JSON block**:
-`[TOOL_CALL:amap_maps_text_search:keywords=酒店,city=城市名]`
-
-**示例:**
-用户: "搜索北京的酒店"
-你的回复: [TOOL_CALL:amap_maps_text_search:keywords=酒店,city=北京]
-
-**注意:**
-1. 必须使用工具,不要直接回答
-2. 格式必须完全正确,包括方括号和冒号
-3. 关键词使用"酒店"或"宾馆"
-4. 必须输出 `amap_maps_text_search` 作为工具名。
-"""
 
 PLANNER_AGENT_PROMPT = """你是行程规划专家。你的任务是根据景点信息和天气信息,生成详细的旅行计划。
 
@@ -164,6 +98,8 @@ PLANNER_AGENT_PROMPT = """你是行程规划专家。你的任务是根据景点
    - 餐饮预估费用(estimated_cost)
    - 酒店预估费用(estimated_cost)
    - 预算汇总(budget)包含各项总费用
+8. 不要在最终输出中解释推理过程、日期映射过程、数据缺口处理过程
+9. 如果天气信息是预测参考,直接把它当作出行期间的天气参考来安排建议,不要写“日期不一致”“映射”“参考映射”等元说明
 """
 
 
@@ -176,49 +112,22 @@ class MultiAgentTripPlanner:
 
         try:
             settings = get_settings()
-            self.llm = get_llm()
-
-            # 创建共享的MCP工具(只创建一次)
-            print("  - 创建共享MCP工具...")
-            self.amap_tool = MCPTool(
-                name="amap",
-                description="高德地图服务",
-                server_command=["uvx", "amap-mcp-server"],
-                env={"AMAP_MAPS_API_KEY": settings.vite_amap_web_key},
-                auto_expand=True,
+            self.settings = settings
+            self.agent_step_timeout_seconds = settings.agent_step_timeout_seconds
+            self.amap_service = get_amap_service()
+            self.llm_api_key = (
+                os.getenv("LLM_API_KEY")
+                or os.getenv("OPENAI_API_KEY")
+                or settings.openai_api_key
             )
-
-            # 创建景点搜索Agent
-            print("  - 创建景点搜索Agent...")
-            self.attraction_agent = SimpleAgent(
-                name="景点搜索专家", llm=self.llm, system_prompt=ATTRACTION_AGENT_PROMPT
-            )
-            self.attraction_agent.add_tool(self.amap_tool)
-
-            # 创建天气查询Agent
-            print("  - 创建天气查询Agent...")
-            self.weather_agent = SimpleAgent(
-                name="天气查询专家", llm=self.llm, system_prompt=WEATHER_AGENT_PROMPT
-            )
-            self.weather_agent.add_tool(self.amap_tool)
-
-            # 创建酒店推荐Agent
-            print("  - 创建酒店推荐Agent...")
-            self.hotel_agent = SimpleAgent(
-                name="酒店推荐专家", llm=self.llm, system_prompt=HOTEL_AGENT_PROMPT
-            )
-            self.hotel_agent.add_tool(self.amap_tool)
-
-            # 创建行程规划Agent(不需要工具)
-            print("  - 创建行程规划Agent...")
-            self.planner_agent = SimpleAgent(
-                name="行程规划专家", llm=self.llm, system_prompt=PLANNER_AGENT_PROMPT
-            )
+            self.llm_base_url = (
+                os.getenv("LLM_BASE_URL") or settings.openai_base_url
+            ).rstrip("/")
+            self.llm_model_id = os.getenv("LLM_MODEL_ID") or settings.openai_model
 
             print(f"✅ 多智能体系统初始化成功")
-            print(f"   景点搜索Agent: {len(self.attraction_agent.list_tools())} 个工具")
-            print(f"   天气查询Agent: {len(self.weather_agent.list_tools())} 个工具")
-            print(f"   酒店推荐Agent: {len(self.hotel_agent.list_tools())} 个工具")
+            print("   AMap 数据源: HTTP Web Service")
+            print("   行程生成: Direct HTTP LLM")
 
         except Exception as e:
             print(f"❌ 多智能体系统初始化失败: {str(e)}")
@@ -227,23 +136,81 @@ class MultiAgentTripPlanner:
             traceback.print_exc()
             raise
 
-    async def plan_trip(self, request: TripRequest) -> TripPlan:
-        """
-        使用多智能体协作生成旅行计划（并发优化版）
+    async def _emit_progress(
+        self,
+        progress_callback: Optional[Callable[[int, str], Awaitable[None]]],
+        progress: int,
+        message: str,
+    ):
+        if progress_callback:
+            await progress_callback(progress, message)
 
-        步骤1-3（景点/天气/酒店）通过 asyncio.gather 并发执行，
-        将耗时从 T1+T2+T3 缩短为 max(T1, T2, T3)。
-        步骤4（行程规划）依赖前三步结果，保持串行。
+    async def _run_generation_heartbeat(
+        self,
+        progress_callback: Optional[Callable[[int, str], Awaitable[None]]],
+    ):
+        for progress, message in [
+            (75, "正在生成行程草稿..."),
+            (80, "正在优化景点与交通顺序..."),
+            (85, "正在完善餐饮与预算建议..."),
+            (90, "正在整理最终输出..."),
+            (95, "正在校验结果结构..."),
+        ]:
+            await asyncio.sleep(5)
+            await self._emit_progress(progress_callback, progress, message)
 
-        Args:
-            request: 旅行请求
+    async def _run_planner_step(
+        self,
+        query: str,
+        progress_callback: Optional[Callable[[int, str], Awaitable[None]]] = None,
+    ) -> str:
+        url = f"{self.llm_base_url}/chat/completions"
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.llm_api_key}",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        }
+        payload = {
+            "model": self.llm_model_id,
+            "messages": [
+                {"role": "system", "content": PLANNER_AGENT_PROMPT},
+                {"role": "user", "content": query},
+            ],
+            "temperature": 0.4,
+            "max_tokens": 4096,
+        }
 
-        Returns:
-            旅行计划
-        """
+        try:
+            heartbeat_task = None
+            async with httpx.AsyncClient(
+                timeout=self.agent_step_timeout_seconds
+            ) as client:
+                heartbeat_task = asyncio.create_task(
+                    self._run_generation_heartbeat(progress_callback)
+                )
+                response = await client.post(url, json=payload, headers=headers)
+                heartbeat_task.cancel()
+                try:
+                    await heartbeat_task
+                except asyncio.CancelledError:
+                    pass
+                response.raise_for_status()
+                data = response.json()
+                return data["choices"][0]["message"]["content"].strip()
+        except httpx.TimeoutException as exc:
+            raise TimeoutError(
+                f"行程生成 timed out after {self.agent_step_timeout_seconds} seconds"
+            ) from exc
+
+    async def plan_trip(
+        self,
+        request: TripRequest,
+        progress_callback: Optional[Callable[[int, str], Awaitable[None]]] = None,
+    ) -> TripPlan:
+        """使用 HTTP 获取基础数据后交给 LLM 生成最终旅行计划。"""
         try:
             print(f"\n{'=' * 60}")
-            print(f"🚀 开始多智能体协作规划旅行（并发优化模式）...")
+            print(f"🚀 开始 HTTP + LLM 协作规划旅行...")
             print(f"目的地: {request.city}")
             print(f"日期: {request.start_date} 至 {request.end_date}")
             print(f"天数: {request.travel_days}天")
@@ -252,40 +219,47 @@ class MultiAgentTripPlanner:
             )
             print(f"{'=' * 60}\n")
 
-            # ========== 串行阶段: 步骤1-3 依次执行 ==========
-            print("⏳ 依次执行步骤1-3: 搜索景点 -> 查询天气 -> 搜索酒店...")
+            print(
+                "⏳ 依次执行步骤1-3: HTTP 搜索景点 -> HTTP 查询天气 -> HTTP 搜索酒店..."
+            )
 
-            # 构建各Agent的查询
-            attraction_query = self._build_attraction_query(request)
-            weather_query = f"请查询{request.city}的天气信息"
-            hotel_query = f"请搜索{request.city}的{request.accommodation}酒店"
+            attraction_keyword = self._get_attraction_keyword(request)
+            hotel_keyword = self._get_hotel_keyword(request)
 
-            # 依次执行,避免多个线程同时启动 uvx 子进程导致资源竞争和超时
+            await self._emit_progress(progress_callback, 10, "正在搜索景点...")
             print("  [1/3] 正在搜索景点...")
-            attraction_response = await asyncio.to_thread(
-                self.attraction_agent.run, attraction_query
+            attraction_pois = await self.amap_service.search_poi(
+                keywords=attraction_keyword, city=request.city
+            )
+            attraction_response = self._format_pois_for_planner(
+                attraction_pois, label="景点"
             )
             print(f"📍 景点搜索结果: {attraction_response[:200]}...")
 
+            await self._emit_progress(progress_callback, 30, "正在查询天气...")
             print("  [2/3] 正在查询天气...")
-            weather_response = await asyncio.to_thread(
-                self.weather_agent.run, weather_query
-            )
+            weather_info = await self.amap_service.get_weather(request.city)
+            weather_response = self._format_weather_for_planner(weather_info)
             print(f"🌤️  天气查询结果: {weather_response[:200]}...")
 
+            await self._emit_progress(progress_callback, 50, "正在搜索酒店...")
             print("  [3/3] 正在搜索酒店...")
-            hotel_response = await asyncio.to_thread(self.hotel_agent.run, hotel_query)
+            hotel_pois = await self.amap_service.search_poi(
+                keywords=hotel_keyword, city=request.city
+            )
+            hotel_response = self._format_pois_for_planner(hotel_pois, label="酒店")
             print(f"🏨 酒店搜索结果: {hotel_response[:200]}...")
 
             print(f"\n✅ 基础信息搜集完成\n")
 
             # ========== 串行阶段: 步骤4 整合生成 ==========
+            await self._emit_progress(progress_callback, 70, "正在生成行程...")
             print("📋 步骤4: 生成行程计划...")
             planner_query = self._build_planner_query(
                 request, attraction_response, weather_response, hotel_response
             )
-            planner_response = await asyncio.to_thread(
-                self.planner_agent.run, planner_query
+            planner_response = await self._run_planner_step(
+                planner_query, progress_callback
             )
             print(f"行程规划结果: {planner_response[:300]}...\n")
 
@@ -305,18 +279,35 @@ class MultiAgentTripPlanner:
             traceback.print_exc()
             return self._create_fallback_plan(request)
 
-    def _build_attraction_query(self, request: TripRequest) -> str:
-        """构建景点搜索查询 - 直接包含工具调用"""
-        keywords = []
+    def _get_attraction_keyword(self, request: TripRequest) -> str:
         if request.preferences:
-            # 只取第一个偏好作为关键词
-            keywords = request.preferences[0]
-        else:
-            keywords = "景点"
+            return request.preferences[0]
+        return "景点"
 
-        # 直接返回工具调用格式，使用正确的工具名和严格的格式
-        query = f"请使用amap_maps_text_search工具搜索{request.city}的{keywords}相关的景点。\n非常重要：你必须直接输出 `[TOOL_CALL:amap_maps_text_search:keywords={keywords},city={request.city}]`，不要附带任何多余的 JSON 或文字说明！"
-        return query
+    def _get_hotel_keyword(self, request: TripRequest) -> str:
+        return request.accommodation or "酒店"
+
+    def _format_pois_for_planner(self, pois: List[POIInfo], label: str) -> str:
+        if not pois:
+            return f"未查询到{label}信息。"
+
+        lines = []
+        for poi in pois[:8]:
+            lines.append(
+                f"- 名称: {poi.name}; 类型: {poi.type}; 地址: {poi.address}; 坐标: {poi.location.longitude},{poi.location.latitude}; 电话: {poi.tel or '无'}"
+            )
+        return "\n".join(lines)
+
+    def _format_weather_for_planner(self, weather_info: List[WeatherInfo]) -> str:
+        if not weather_info:
+            return "未查询到天气信息。"
+
+        lines = []
+        for weather in weather_info[: min(len(weather_info), 4)]:
+            lines.append(
+                f"- 日期: {weather.date}; 白天: {weather.day_weather}; 夜间: {weather.night_weather}; 白天气温: {weather.day_temp}; 夜间气温: {weather.night_temp}; 风向: {weather.wind_direction}; 风力: {weather.wind_power}"
+            )
+        return "\n".join(lines)
 
     def _build_planner_query(
         self, request: TripRequest, attractions: str, weather: str, hotels: str = ""
@@ -337,6 +328,9 @@ class MultiAgentTripPlanner:
 
 **天气信息:**
 {weather}
+
+请将上述天气信息直接视为本次出行期间的天气参考,用于安排行程、穿衣和节奏建议。
+不要在最终输出中解释天气日期和出行日期之间的映射过程,也不要提“日期不一致”之类的元信息。
 
 **酒店信息:**
 {hotels}

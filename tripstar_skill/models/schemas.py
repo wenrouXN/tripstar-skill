@@ -7,17 +7,25 @@ from datetime import date
 
 # ============ 请求模型 ============
 
+
 class TripRequest(BaseModel):
     """旅行规划请求"""
+
     city: str = Field(..., description="目的地城市", example="北京")
-    start_date: str = Field(..., description="开始日期 YYYY-MM-DD", example="2025-06-01")
+    start_date: str = Field(
+        ..., description="开始日期 YYYY-MM-DD", example="2025-06-01"
+    )
     end_date: str = Field(..., description="结束日期 YYYY-MM-DD", example="2025-06-03")
     travel_days: int = Field(..., description="旅行天数", ge=1, le=30, example=3)
     transportation: str = Field(..., description="交通方式", example="公共交通")
     accommodation: str = Field(..., description="住宿偏好", example="经济型酒店")
-    preferences: List[str] = Field(default=[], description="旅行偏好标签", example=["历史文化", "美食"])
-    free_text_input: Optional[str] = Field(default="", description="额外要求", example="希望多安排一些博物馆")
-    
+    preferences: List[str] = Field(
+        default=[], description="旅行偏好标签", example=["历史文化", "美食"]
+    )
+    free_text_input: Optional[str] = Field(
+        default="", description="额外要求", example="希望多安排一些博物馆"
+    )
+
     class Config:
         json_schema_extra = {
             "example": {
@@ -28,13 +36,14 @@ class TripRequest(BaseModel):
                 "transportation": "公共交通",
                 "accommodation": "经济型酒店",
                 "preferences": ["历史文化", "美食"],
-                "free_text_input": "希望多安排一些博物馆"
+                "free_text_input": "希望多安排一些博物馆",
             }
         }
 
 
 class POISearchRequest(BaseModel):
     """POI搜索请求"""
+
     keywords: str = Field(..., description="搜索关键词", example="故宫")
     city: str = Field(..., description="城市", example="北京")
     citylimit: bool = Field(default=True, description="是否限制在城市范围内")
@@ -42,23 +51,33 @@ class POISearchRequest(BaseModel):
 
 class RouteRequest(BaseModel):
     """路线规划请求"""
-    origin_address: str = Field(..., description="起点地址", example="北京市朝阳区阜通东大街6号")
-    destination_address: str = Field(..., description="终点地址", example="北京市海淀区上地十街10号")
+
+    origin_address: str = Field(
+        ..., description="起点地址", example="北京市朝阳区阜通东大街6号"
+    )
+    destination_address: str = Field(
+        ..., description="终点地址", example="北京市海淀区上地十街10号"
+    )
     origin_city: Optional[str] = Field(default=None, description="起点城市")
     destination_city: Optional[str] = Field(default=None, description="终点城市")
-    route_type: str = Field(default="walking", description="路线类型: walking/driving/transit")
+    route_type: str = Field(
+        default="walking", description="路线类型: walking/driving/transit"
+    )
 
 
 # ============ 响应模型 ============
 
+
 class Location(BaseModel):
     """地理位置"""
+
     longitude: float = Field(..., description="经度")
     latitude: float = Field(..., description="纬度")
 
 
 class Attraction(BaseModel):
     """景点信息"""
+
     name: str = Field(..., description="景点名称")
     address: str = Field(..., description="地址")
     location: Location = Field(..., description="经纬度坐标")
@@ -66,7 +85,9 @@ class Attraction(BaseModel):
     description: str = Field(..., description="景点描述")
     category: Optional[str] = Field(default="景点", description="景点类别")
     rating: Optional[float] = Field(default=None, description="评分")
-    photos: Optional[List[str]] = Field(default_factory=list, description="景点图片URL列表")
+    photos: Optional[List[str]] = Field(
+        default_factory=list, description="景点图片URL列表"
+    )
     poi_id: Optional[str] = Field(default="", description="POI ID")
     image_url: Optional[str] = Field(default=None, description="图片URL")
     ticket_price: int = Field(default=0, description="门票价格(元)")
@@ -74,6 +95,7 @@ class Attraction(BaseModel):
 
 class Meal(BaseModel):
     """餐饮信息"""
+
     type: str = Field(..., description="餐饮类型: breakfast/lunch/dinner/snack")
     name: str = Field(..., description="餐饮名称")
     address: Optional[str] = Field(default=None, description="地址")
@@ -84,6 +106,7 @@ class Meal(BaseModel):
 
 class Hotel(BaseModel):
     """酒店信息"""
+
     name: str = Field(..., description="酒店名称")
     address: str = Field(default="", description="酒店地址")
     location: Optional[Location] = Field(default=None, description="酒店位置")
@@ -96,6 +119,7 @@ class Hotel(BaseModel):
 
 class DayPlan(BaseModel):
     """单日行程"""
+
     date: str = Field(..., description="日期 YYYY-MM-DD")
     day_index: int = Field(..., description="第几天(从0开始)")
     description: str = Field(..., description="当日行程描述")
@@ -108,6 +132,7 @@ class DayPlan(BaseModel):
 
 class WeatherInfo(BaseModel):
     """天气信息"""
+
     date: str = Field(..., description="日期 YYYY-MM-DD")
     day_weather: str = Field(default="", description="白天天气")
     night_weather: str = Field(default="", description="夜间天气")
@@ -116,13 +141,13 @@ class WeatherInfo(BaseModel):
     wind_direction: str = Field(default="", description="风向")
     wind_power: str = Field(default="", description="风力")
 
-    @field_validator('day_temp', 'night_temp', mode='before')
+    @field_validator("day_temp", "night_temp", mode="before")
     @classmethod
     def parse_temperature(cls, v):
         """解析温度,移除°C等单位"""
         if isinstance(v, str):
             # 移除°C, ℃等单位符号
-            v = v.replace('°C', '').replace('℃', '').replace('°', '').strip()
+            v = v.replace("°C", "").replace("℃", "").replace("°", "").strip()
             try:
                 return int(v)
             except ValueError:
@@ -132,6 +157,7 @@ class WeatherInfo(BaseModel):
 
 class Budget(BaseModel):
     """预算信息"""
+
     total_attractions: int = Field(default=0, description="景点门票总费用")
     total_hotels: int = Field(default=0, description="酒店总费用")
     total_meals: int = Field(default=0, description="餐饮总费用")
@@ -141,6 +167,7 @@ class Budget(BaseModel):
 
 class TripPlan(BaseModel):
     """旅行计划"""
+
     city: str = Field(..., description="目的地城市")
     start_date: str = Field(..., description="开始日期")
     end_date: str = Field(..., description="结束日期")
@@ -152,8 +179,10 @@ class TripPlan(BaseModel):
 
 # ============ 知识图谱数据模型 ============
 
+
 class GraphNode(BaseModel):
     """图谱节点"""
+
     id: str = Field(..., description="节点ID")
     name: str = Field(..., description="节点名称")
     category: int = Field(default=0, description="分类索引")
@@ -164,6 +193,7 @@ class GraphNode(BaseModel):
 
 class GraphEdge(BaseModel):
     """图谱边"""
+
     source: str = Field(..., description="源节点ID")
     target: str = Field(..., description="目标节点ID")
     label: str = Field(default="", description="关系标签")
@@ -171,11 +201,13 @@ class GraphEdge(BaseModel):
 
 class GraphCategory(BaseModel):
     """图谱分类"""
+
     name: str = Field(..., description="分类名称")
 
 
 class KnowledgeGraphData(BaseModel):
     """知识图谱数据"""
+
     nodes: List[GraphNode] = Field(default=[], description="节点列表")
     edges: List[GraphEdge] = Field(default=[], description="边列表")
     categories: List[GraphCategory] = Field(default=[], description="分类列表")
@@ -183,14 +215,19 @@ class KnowledgeGraphData(BaseModel):
 
 class TripPlanResponse(BaseModel):
     """旅行计划响应"""
+
     success: bool = Field(..., description="是否成功")
     message: str = Field(default="", description="消息")
     data: Optional[TripPlan] = Field(default=None, description="旅行计划数据")
-    graph_data: Optional[KnowledgeGraphData] = Field(default=None, description="知识图谱数据")
+    graph_data: Optional[KnowledgeGraphData] = Field(
+        default=None, description="知识图谱数据"
+    )
+    session_id: Optional[str] = Field(default=None, description="会话ID")
 
 
 class POIInfo(BaseModel):
     """POI信息"""
+
     id: str = Field(..., description="POI ID")
     name: str = Field(..., description="名称")
     type: str = Field(..., description="类型")
@@ -201,6 +238,7 @@ class POIInfo(BaseModel):
 
 class POISearchResponse(BaseModel):
     """POI搜索响应"""
+
     success: bool = Field(..., description="是否成功")
     message: str = Field(default="", description="消息")
     data: List[POIInfo] = Field(default=[], description="POI列表")
@@ -208,6 +246,7 @@ class POISearchResponse(BaseModel):
 
 class RouteInfo(BaseModel):
     """路线信息"""
+
     distance: float = Field(..., description="距离(米)")
     duration: int = Field(..., description="时间(秒)")
     route_type: str = Field(..., description="路线类型")
@@ -216,6 +255,7 @@ class RouteInfo(BaseModel):
 
 class RouteResponse(BaseModel):
     """路线规划响应"""
+
     success: bool = Field(..., description="是否成功")
     message: str = Field(default="", description="消息")
     data: Optional[RouteInfo] = Field(default=None, description="路线信息")
@@ -223,6 +263,7 @@ class RouteResponse(BaseModel):
 
 class WeatherResponse(BaseModel):
     """天气查询响应"""
+
     success: bool = Field(..., description="是否成功")
     message: str = Field(default="", description="消息")
     data: List[WeatherInfo] = Field(default=[], description="天气信息")
@@ -230,8 +271,10 @@ class WeatherResponse(BaseModel):
 
 # ============ 错误响应 ============
 
+
 class ErrorResponse(BaseModel):
     """错误响应"""
+
     success: bool = Field(default=False, description="是否成功")
     message: str = Field(..., description="错误消息")
     error_code: Optional[str] = Field(default=None, description="错误代码")
@@ -239,20 +282,26 @@ class ErrorResponse(BaseModel):
 
 # ============ AI 行程问答模型 ============
 
+
 class ChatMessage(BaseModel):
     """单条对话消息"""
+
     role: str = Field(..., description="角色: user / assistant")
     content: str = Field(..., description="消息内容")
 
 
 class TripChatRequest(BaseModel):
     """行程问答请求"""
+
     message: str = Field(..., description="用户提问内容")
-    trip_plan: dict = Field(..., description="当前旅行计划(JSON对象)")
+    trip_plan: Optional[dict] = Field(
+        default=None, description="当前旅行计划(JSON对象)"
+    )
     history: Optional[List[ChatMessage]] = Field(default=[], description="历史对话记录")
 
 
 class TripChatResponse(BaseModel):
     """行程问答响应"""
+
     success: bool = Field(default=True, description="是否成功")
     reply: str = Field(..., description="AI回复内容")

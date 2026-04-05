@@ -27,6 +27,7 @@ class SessionStatus(str, PyEnum):
 
     CREATED = "created"
     PLANNING = "planning"
+    WAITING_FOR_WEATHER = "waiting_for_weather"
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -83,6 +84,7 @@ class TripSession(Base):
     )
     progress: Mapped[int] = mapped_column(Integer, default=0)  # 0-100
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    extra_data: Mapped[Optional[dict]] = mapped_column(JSON, default=dict)
 
     # Relationships
     tasks: Mapped[List["TripTask"]] = relationship(
@@ -202,7 +204,9 @@ class TripChatMessage(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
 
     # Optional metadata
-    metadata: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    message_metadata: Mapped[Optional[dict]] = mapped_column(
+        "metadata", JSON, nullable=True
+    )
 
     # Relationship
     session: Mapped["TripSession"] = relationship(

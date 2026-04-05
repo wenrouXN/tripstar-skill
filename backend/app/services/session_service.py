@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, delete
+from sqlalchemy.orm import selectinload
 
 from backend.app.models.trip_models import (
     TripSession,
@@ -16,6 +17,13 @@ from backend.app.models.trip_models import (
 from tripstar_skill.models.schemas import (
     TripRequest,
     TripPlan as TripPlanSchema,
+    DayPlan,
+    WeatherInfo,
+    Budget,
+    KnowledgeGraphData,
+    GraphNode,
+    GraphEdge,
+    GraphCategory,
 )
 
 
@@ -58,9 +66,11 @@ class SessionService:
         result = await self.db.execute(
             select(TripSession)
             .where(TripSession.id == session_id)
-            .outerjoin(TripPlan)
-            .outerjoin(TripTask)
-            .outerjoin(TripChatMessage)
+            .options(
+                selectinload(TripSession.plan),
+                selectinload(TripSession.tasks),
+                selectinload(TripSession.messages),
+            )
         )
         return result.scalar_one_or_none()
 
@@ -180,6 +190,7 @@ class SessionService:
             "status": session.status.value,
             "progress": session.progress,
             "error_message": session.error_message,
+            "extra_data": session.extra_data or {},
         }
 
         if include_plan and session.plan:
@@ -192,6 +203,44 @@ class SessionService:
             }
 
         return data
+
+    async def to_result_payload(self, session: TripSession) -> dict:
+        """Convert a session into the frontend-compatible result payload."""
+        result = None
+        graph_data = None
+
+        if session.plan:
+            result = TripPlanSchema(
+                city=session.plan.city,
+                start_date=session.plan.start_date,
+                end_date=session.plan.end_date,
+                days=[DayPlan.model_validate(day) for day in (session.plan.days_data or [])],
+                weather_info=[
+                    WeatherInfo.model_validate(item)
+                    for item in (session.plan.weather_info or [])
+                ],
+                overall_suggestions=session.plan.overall_suggestions or "",
+                budget=Budget.model_validate(session.plan.budget)
+                if session.plan.budget
+                else None,
+            ).model_dump(mode="json")
+
+            graph_data = KnowledgeGraphData(
+                nodes=[GraphNode.model_validate(node) for node in (session.plan.graph_nodes or [])],
+                edges=[GraphEdge.model_validate(edge) for edge in (session.plan.graph_edges or [])],
+                categories=[
+                    GraphCategory.model_validate(category)
+                    for category in (session.plan.graph_categories or [])
+                ],
+            ).model_dump(mode="json")
+
+        return {
+            "session_id": session.id,
+            "status": session.status.value,
+            "result": result,
+            "graph_data": graph_data,
+            "error": session.error_message,
+        }
 
 
 class SessionNotFoundError(Exception):

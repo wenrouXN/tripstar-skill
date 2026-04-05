@@ -24,7 +24,7 @@ from backend.app.models.trip_models import (
     SessionStatus,
     TaskStatus,
 )
-from backend.app.services.progress_service import ProgressPublisher
+from backend.app.services.progress_service import get_progress_publisher
 
 
 class TripPlanningService:
@@ -32,8 +32,13 @@ class TripPlanningService:
 
     def __init__(self, db: AsyncSession):
         self.db = db
-        self.planner = get_trip_planner_agent()
-        self.progress_publisher = ProgressPublisher()
+        self.planner = None
+        self.progress_publisher = get_progress_publisher()
+
+    async def _get_planner(self):
+        if self.planner is None:
+            self.planner = await asyncio.to_thread(get_trip_planner_agent)
+        return self.planner
 
     async def create_planning_session(self, request: TripRequest) -> TripSession:
         """Create a new trip planning session"""
@@ -157,8 +162,10 @@ class TripPlanningService:
                 print(
                     f"✅ Using Agent-injected weather data: {len(injected_weather)} days"
                 )
-                # Store in request for planner to use
-                request.injected_weather = injected_weather
+                # Preserve injected weather on the request copy for downstream consumers.
+                request = request.model_copy(
+                    update={"injected_weather": injected_weather}
+                )
 
             # Publish initial progress
             await self._publish_progress(
@@ -178,7 +185,9 @@ class TripPlanningService:
                 session_id, 85, "生成知识图谱...", progress_callback
             )
 
-            graph_data = build_knowledge_graph(trip_plan)
+            graph_data = KnowledgeGraphData.model_validate(
+                build_knowledge_graph(trip_plan)
+            )
 
             await self._update_task_status(
                 task_map["generate_graph"],
@@ -356,56 +365,54 @@ class TripPlanningService:
     ) -> TripPlanSchema:
         """Execute planning with progress updates"""
 
-        # This wraps the planner's execution with progress tracking
-        # We'll simulate progress updates based on the agent's execution
+        planner = await self._get_planner()
 
-        total_steps = 4
-        current_step = 0
+        stage_map = {
+            10: ("search_attractions", TaskStatus.RUNNING, 0),
+            30: ("query_weather", TaskStatus.RUNNING, 0),
+            50: ("search_hotels", TaskStatus.RUNNING, 0),
+            70: ("generate_plan", TaskStatus.RUNNING, 0),
+        }
+        stage_completion_map = {
+            10: "search_attractions",
+            30: "query_weather",
+            50: "search_hotels",
+            70: "generate_plan",
+        }
+        completed_stages: set[str] = set()
 
-        # Step 1: Search attractions
-        await self._update_task_status(
-            task_map["search_attractions"], TaskStatus.RUNNING, 0
-        )
-        await self._publish_progress(
-            session_id, 10, "正在搜索景点...", progress_callback
-        )
+        async def planner_progress_callback(progress: int, message: str):
+            stage_name = stage_completion_map.get(progress)
+            if stage_name:
+                for prior_progress, prior_stage in stage_completion_map.items():
+                    if (
+                        prior_progress < progress
+                        and prior_stage not in completed_stages
+                    ):
+                        await self._update_task_status(
+                            task_map[prior_stage], TaskStatus.COMPLETED, 100
+                        )
+                        completed_stages.add(prior_stage)
 
-        # Execute actual planning
-        trip_plan = await self.planner.plan_trip(request)
+            if progress in stage_map:
+                task_name, status, task_progress = stage_map[progress]
+                if task_name not in completed_stages:
+                    await self._update_task_status(
+                        task_map[task_name], status, task_progress
+                    )
 
-        await self._update_task_status(
-            task_map["search_attractions"], TaskStatus.COMPLETED, 100
-        )
-        current_step += 1
+            await self._publish_progress(
+                session_id, progress, message, progress_callback
+            )
 
-        # Step 2: Query weather
-        await self._update_task_status(task_map["query_weather"], TaskStatus.RUNNING, 0)
-        await self._publish_progress(
-            session_id, 30, "正在查询天气...", progress_callback
-        )
-        await self._update_task_status(
-            task_map["query_weather"], TaskStatus.COMPLETED, 100
-        )
-        current_step += 1
+        trip_plan = await planner.plan_trip(request, planner_progress_callback)
 
-        # Step 3: Search hotels
-        await self._update_task_status(task_map["search_hotels"], TaskStatus.RUNNING, 0)
-        await self._publish_progress(
-            session_id, 50, "正在搜索酒店...", progress_callback
-        )
-        await self._update_task_status(
-            task_map["search_hotels"], TaskStatus.COMPLETED, 100
-        )
-        current_step += 1
-
-        # Step 4: Generate plan
-        await self._update_task_status(task_map["generate_plan"], TaskStatus.RUNNING, 0)
-        await self._publish_progress(
-            session_id, 70, "正在生成行程...", progress_callback
-        )
-        await self._update_task_status(
-            task_map["generate_plan"], TaskStatus.COMPLETED, 100
-        )
+        for stage_name in stage_completion_map.values():
+            if stage_name not in completed_stages:
+                await self._update_task_status(
+                    task_map[stage_name], TaskStatus.COMPLETED, 100
+                )
+                completed_stages.add(stage_name)
 
         return trip_plan
 

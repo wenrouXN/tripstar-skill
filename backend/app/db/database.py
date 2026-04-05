@@ -35,9 +35,13 @@ def get_database_url() -> str:
         if db_path.startswith("./"):
             db_path = db_path[2:]
 
-        # Get absolute path from project root
-        project_root = Path(__file__).parent.parent.parent.parent
-        db_file = project_root / db_path
+        if settings.database_url.startswith("sqlite:///app/"):
+            db_file = Path("/") / db_path
+        else:
+            db_file = Path(db_path)
+        if not db_file.is_absolute():
+            project_root = Path(__file__).parent.parent.parent.parent
+            db_file = project_root / db_file
         db_file.parent.mkdir(parents=True, exist_ok=True)
 
         # Use aiosqlite for async support

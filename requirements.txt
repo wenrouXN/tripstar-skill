@@ -3,6 +3,7 @@
 
 # 核心框架
 hello-agents[protocols]>=0.2.4,<=0.2.9
+huggingface-hub>=0.30.0
 pydantic>=2.0.0
 pydantic-settings>=2.0.0
 

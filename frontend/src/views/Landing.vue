@@ -406,7 +406,7 @@ const handleSubmit = async () => {
       sessionStorage.setItem('tripPlan', JSON.stringify(response.data))
       if (response.graph_data) sessionStorage.setItem('graphData', JSON.stringify(response.graph_data))
       message.success(t('home.messages.generateSuccess'))
-      setTimeout(() => router.push('/result'), 500)
+      setTimeout(() => router.push(`/result?session_id=${response.session_id}`), 500)
     } else {
       message.error(response.message || t('home.messages.generateFailed'))
     }

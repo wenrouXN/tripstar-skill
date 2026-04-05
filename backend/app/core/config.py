@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     port: int = 8000
 
     # Database
-    database_url: str = "sqlite:///./data/tripstar.db"
+    database_url: str = "sqlite:///app/data/tripstar.db"
     database_echo: bool = False
 
     # CORS

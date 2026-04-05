@@ -4,10 +4,44 @@ import json
 from typing import Optional
 
 from fastmcp import FastMCP
+import httpx
 
-from tripstar_skill.models.schemas import TripRequest, TripPlanResponse
+from backend.app.core.config import get_settings
+from tripstar_skill.models.schemas import TripRequest
 from tripstar_skill.services.amap_service import AmapService
 from tripstar_skill.services.llm_service import get_llm
+
+
+def _get_backend_base_url() -> str:
+    settings = get_settings()
+    host = settings.host
+    if host in {"0.0.0.0", "::", ""}:
+        host = "127.0.0.1"
+    return f"http://{host}:{settings.port}"
+
+
+async def _submit_oneshot_plan_request(payload: dict) -> dict:
+    async with httpx.AsyncClient(
+        base_url=_get_backend_base_url(), timeout=30.0
+    ) as client:
+        response = await client.post("/api/trip/plan", json=payload)
+        response.raise_for_status()
+        return response.json()
+
+
+def _build_plan_handoff_payload(response_payload: dict) -> dict:
+    session_id = response_payload.get("session_id")
+    if not session_id:
+        raise ValueError("oneshot API response missing session_id")
+
+    return {
+        "success": response_payload.get("success", True),
+        "message": response_payload.get("message", ""),
+        "session_id": session_id,
+        "status_url": f"/api/trip/{session_id}/status",
+        "result_url": f"/api/trip/{session_id}",
+        "events_url": f"/api/events/{session_id}",
+    }
 
 
 # Tool implementations
@@ -48,21 +82,9 @@ async def plan_trip_tool(
             preferences=preferences or [],
             free_text_input=free_text_input,
         )
-
-        # Note: This is a simplified version that doesn't use async DB
-        # In production, you'd want to use the full service layer
-        from tripstar_skill.agents.trip_planner_agent import get_trip_planner_agent
-
-        planner = get_trip_planner_agent()
-        trip_plan = await planner.plan_trip(request)
-
-        response = TripPlanResponse(
-            success=True,
-            message="行程规划成功",
-            data=trip_plan,
-        )
-
-        return json.dumps(response.model_dump(), ensure_ascii=False, indent=2)
+        response = await _submit_oneshot_plan_request(request.model_dump())
+        handoff_payload = _build_plan_handoff_payload(response)
+        return json.dumps(handoff_payload, ensure_ascii=False, indent=2)
 
     except Exception as e:
         return json.dumps(

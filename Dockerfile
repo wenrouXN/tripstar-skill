@@ -46,23 +46,26 @@ RUN groupadd -r tripstar && useradd -r -g tripstar -u 1000 tripstar
 
 # 复制依赖文件
 COPY requirements.txt .
+COPY backend/requirements.txt ./backend/requirements.txt
 RUN if [ -f requirements.web.txt ]; then cp requirements.web.txt .; fi
 
 # 安装 Python 依赖
 RUN pip install --no-cache-dir -r requirements.txt && \
+    pip install --no-cache-dir -r backend/requirements.txt && \
     if [ -f requirements.web.txt ]; then pip install --no-cache-dir -r requirements.web.txt; fi
 
 # 安装 Uvicorn + Gunicorn
 RUN pip install --no-cache-dir uvicorn[standard] gunicorn fastapi
 
 # 复制应用代码
+COPY backend/ ./backend/
 COPY tripstar_skill/ ./tripstar_skill/
 COPY scripts/ ./scripts/
 COPY SKILL.md .
 COPY README.md .
 
 # 复制前端构建产物 (如果存在)
-COPY --from=frontend-builder /app/frontend/dist ./static
+COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
 # 创建数据目录
 RUN mkdir -p /app/data /app/logs && \

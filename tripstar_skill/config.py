@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4"
+    agent_step_timeout_seconds: float = float(
+        os.getenv(
+            "TRIP_PLANNER_STEP_TIMEOUT_SECONDS",
+            os.getenv("LLM_TIMEOUT", "120"),
+        )
+    )
 
     # 日志配置
     log_level: str = "INFO"

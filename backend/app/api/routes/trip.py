@@ -48,6 +48,7 @@ async def create_trip_plan(
         success=True,
         message=f"行程规划已开始，会话ID: {session.id}",
         data=None,
+        session_id=session.id,
     )
 
 
@@ -78,7 +79,7 @@ async def get_trip_plan(
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    return await service.to_dict(session, include_plan=True)
+    return await service.to_result_payload(session)
 
 
 @router.get("/{session_id}/status")
@@ -136,6 +137,7 @@ async def get_chat_history(
     messages = await service.get_chat_history(session_id, limit, offset)
 
     return {
+        "success": True,
         "messages": [service.message_to_dict(msg) for msg in messages],
         "total": len(messages),
     }
