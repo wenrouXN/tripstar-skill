@@ -1,0 +1,1 @@
+"""TripStar Backend Application"""

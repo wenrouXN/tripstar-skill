@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>绵阳7天深度游 - 科技之城·李白故里</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: white;
+            padding: 40px;
+            text-align: center;
+        }
+        .header h1 { font-size: 2.5em; margin-bottom: 10px; }
+        .header .subtitle { font-size: 1.2em; opacity: 0.9; }
+        .header .date { margin-top: 15px; font-size: 1em; opacity: 0.8; }
+        .content { padding: 40px; }
+        .overview {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 30px;
+        }
+        .overview h2 { color: #2a5298; margin-bottom: 15px; }
+        .overview p { line-height: 1.8; color: #555; }
+        .day-card {
+            background: white;
+            border: 2px solid #e9ecef;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+            transition: all 0.3s ease;
+        }
+        .day-card:hover {
+            border-color: #667eea;
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.2);
+        }
+        .day-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        .day-number {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-right: 15px;
+        }
+        .day-title { font-size: 1.3em; color: #2a5298; font-weight: 600; }
+        .day-date { color: #888; font-size: 0.9em; margin-left: 10px; }
+        .attractions { margin-top: 15px; }
+        .attraction-item {
+            display: flex;
+            align-items: flex-start;
+            padding: 12px 0;
+            border-bottom: 1px dashed #e9ecef;
+        }
+        .attraction-item:last-child { border-bottom: none; }
+        .attraction-icon {
+            width: 30px;
+            height: 30px;
+            background: #e3f2fd;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 12px;
+            font-size: 1.1em;
+        }
+        .attraction-info { flex: 1; }
+        .attraction-name { font-weight: 600; color: #333; margin-bottom: 3px; }
+        .attraction-desc { font-size: 0.9em; color: #666; line-height: 1.5; }
+        .attraction-time { color: #888; font-size: 0.85em; margin-top: 3px; }
+        .meals {
+            margin-top: 15px;
+            padding: 15px;
+            background: #fff8e1;
+            border-radius: 10px;
+        }
+        .meals h4 { color: #f57c00; margin-bottom: 10px; }
+        .meal-item { display: flex; margin-bottom: 8px; font-size: 0.95em; }
+        .meal-type { font-weight: 600; color: #e65100; width: 60px; }
+        .meal-name { color: #555; }
+        .hotel {
+            margin-top: 15px;
+            padding: 15px;
+            background: #e8f5e9;
+            border-radius: 10px;
+        }
+        .hotel h4 { color: #2e7d32; margin-bottom: 8px; }
+        .hotel-name { font-weight: 600; color: #1b5e20; }
+        .hotel-price { color: #666; font-size: 0.9em; margin-top: 3px; }
+        .budget {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            border-radius: 15px;
+            padding: 25px;
+            margin-top: 30px;
+        }
+        .budget h2 { color: #2a5298; margin-bottom: 20px; text-align: center; }
+        .budget-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+        .budget-item {
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        .budget-label { color: #666; font-size: 0.9em; margin-bottom: 5px; }
+        .budget-value { font-size: 1.5em; font-weight: 600; color: #2a5298; }
+        .tips {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 20px;
+            margin-top: 30px;
+            border-radius: 0 10px 10px 0;
+        }
+        .tips h3 { color: #856404; margin-bottom: 10px; }
+        .tips ul { margin-left: 20px; color: #856404; }
+        .tips li { margin-bottom: 5px; line-height: 1.6; }
+        .footer {
+            background: #2a5298;
+            color: white;
+            text-align: center;
+            padding: 20px;
+            font-size: 0.9em;
+        }
+        @media (max-width: 600px) {
+            .header h1 { font-size: 1.8em; }
+            .content { padding: 20px; }
+            .day-card { padding: 15px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏔️ 绵阳深度游</h1>
+            <div class="subtitle">科技之城 · 李白故里 · 美食天堂</div>
+            <div class="date">2026年3月24日 - 3月30日（7天6晚）</div>
+        </div>
+        
+        <div class="content">
+            <div class="overview">
+                <h2>📋 行程概览</h2>
+                <p>绵阳，四川省第二大城市，中国唯一的科技城，也是诗仙李白的故乡。这里有深厚的历史文化底蕴、壮丽的自然风光、独特的科技魅力和让人垂涎的川味美食。本次7天行程将带您深度体验绵阳的科技、文化、自然与美食。</p>
+            </div>
+
+            <div class="day-card">
+                <div class="day-header">
+                    <div class="day-number">1</div>
+                    <div class="day-title">抵达绵阳 · 初识科技之城</div>
+                    <div class="day-date">3月24日</div>
+                </div>
+                <div class="attractions">
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🚄</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">抵达绵阳</div>
+                            <div class="attraction-desc">乘坐高铁或飞机抵达绵阳，前往酒店办理入住</div>
+                            <div class="attraction-time">下午</div>
+                        </div>
+                    </div>
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🌃</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">铁牛广场</div>
+                            <div class="attraction-desc">绵阳城市地标，感受本地人的休闲生活，欣赏涪江夜景</div>
+                            <div class="attraction-time">傍晚</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="meals">
+                    <h4>🍽️ 今日美食</h4>
+                    <div class="meal-item"><span class="meal-type">晚餐</span><span class="meal-name">马家巷小吃街 - 绵阳米粉、冷沾沾</span></div>
+                </div>
+                <div class="hotel">
+                    <h4>🏨 住宿推荐</h4>
+                    <div class="hotel-name">绵阳富乐山九洲国际酒店</div>
+                    <div class="hotel-price">参考价格：¥350-500/晚</div>
+                </div>
+            </div>
+
+            <div class="day-card">
+                <div class="day-header">
+                    <div class="day-number">2</div>
+                    <div class="day-title">科技绵阳 · 中国科技城</div>
+                    <div class="day-date">3月25日</div>
+                </div>
+                <div class="attractions">
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🚀</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">绵阳科技馆</div>
+                            <div class="attraction-desc">中国唯一的国家级科技馆，展示航天、核科技等前沿科技</div>
+                            <div class="attraction-time">上午 9:00-12:00</div>
+                        </div>
+                    </div>
+                    <div class="attraction-item">
+                        <div class="attraction-icon">⚛️</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">中国工程物理研究院科技馆</div>
+                            <div class="attraction-desc">了解"两弹一星"精神，感受国防科技发展历程</div>
+                            <div class="attraction-time">下午 14:00-17:00</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="meals">
+                    <h4>🍽️ 今日美食</h4>
+                    <div class="meal-item"><span class="meal-type">早餐</span><span class="meal-name">酒店早餐或本地米粉店</span></div>
+                    <div class="meal-item"><span class="meal-type">午餐</span><span class="meal-name">科技馆附近川菜馆</span></div>
+                    <div class="meal-item"><span class="meal-type">晚餐</span><span class="meal-name">三江半岛鱼庄 - 涪江鱼</span></div>
+                </div>
+            </div>
+
+            <div class="day-card">
+                <div class="day-header">
+                    <div class="day-number">3</div>
+                    <div class="day-title">诗仙故里 · 李白文化游</div>
+                    <div class="day-date">3月26日</div>
+                </div>
+                <div class="attractions">
+                    <div class="attraction-item">
+                        <div class="attraction-icon">📜</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">李白纪念馆</div>
+                            <div class="attraction-desc">位于江油市，全国建馆最早、规模最大的李白纪念馆</div>
+                            <div class="attraction-time">上午 9:00-12:00</div>
+                        </div>
+                    </div>
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🏛️</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">李白故居</div>
+                            <div class="attraction-desc">陇西院、粉竹楼、洗墨池等历史遗迹</div>
+                            <div class="attraction-time">下午 14:00-17:00</div>
+                        </div>
+                    </div>
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🌙</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">月圆碑林</div>
+                            <div class="attraction-desc">历代名家书写的李白诗碑，书法艺术瑰宝</div>
+                            <div class="attraction-time">傍晚</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="meals">
+                    <h4>🍽️ 今日美食</h4>
+                    <div class="meal-item"><span class="meal-type">早餐</span><span class="meal-name">江油特色早餐</span></div>
+                    <div class="meal-item"><span class="meal-type">午餐</span><span class="meal-name">江油肥肠（必吃！）</span></div>
+                    <div class="meal-item"><span class="meal-type">晚餐</span><span class="meal-name">返回绵阳市区，品尝梓潼片粉</span></div>
+                </div>
+            </div>
+
+            <div class="day-card">
+                <div class="day-header">
+                    <div class="day-number">4</div>
+                    <div class="day-title">山水绵阳 · 窦圌山探秘</div>
+                    <div class="day-date">3月27日</div>
+                </div>
+                <div class="attractions">
+                    <div class="attraction-item">
+                        <div class="attraction-icon">⛰️</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">窦圌山风景区</div>
+                            <div class="attraction-desc">国家4A级景区，以"圌岭铁索飞渡"闻名，李白曾题诗"樵夫与耕者，出入画屏中"</div>
+                            <div class="attraction-time">全天 8:30-17:30</div>
+                        </div>
+                    </div>
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🚡</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">索道与铁索飞渡</div>
+                            <div class="attraction-desc">乘坐索道上山，观看惊险的铁索飞渡表演</div>
+                            <div class="attraction-time">上午</div>
+                        </div>
+                    </div>
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🛕</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">云岩寺</div>
+                            <div class="attraction-desc">唐代古刹，全国重点文物保护单位</div>
+                            <div class="attraction-time">下午</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="meals">
+                    <h4>🍽️ 今日美食</h4>
+                    <div class="meal-item"><span class="meal-type">早餐</span><span class="meal-name">酒店早餐</span></div>
+                    <div class="meal-item"><span class="meal-type">午餐</span><span class="meal-name">窦圌山景区农家菜</span></div>
+                    <div class="meal-item"><span class="meal-type">晚餐</span><span class="meal-name">绵阳火锅或串串香</span></div>
+                </div>
+            </div>
+
+            <div class="day-card">
+                <div class="day-header">
+                    <div class="day-number">5</div>
+                    <div class="day-title">古蜀文明 · 七曲山大庙</div>
+                    <div class="day-date">3月28日</div>
+                </div>
+                <div class="attractions">
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🏯</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">七曲山大庙</div>
+                            <div class="attraction-desc">文昌祖庭，全国文昌宫观之首，古建筑群壮观</div>
+                            <div class="attraction-time">上午 9:00-12:00</div>
+                        </div>
+                    </div>
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🌲</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">翠云廊</div>
+                            <div class="attraction-desc">千年古柏长廊，蜀道难的真实写照</div>
+                            <div class="attraction-time">下午 14:00-17:00</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="meals">
+                    <h4>🍽️ 今日美食</h4>
+                    <div class="meal-item"><span class="meal-type">早餐</span><span class="meal-name">梓潼特色早餐</span></div>
+                    <div class="meal-item"><span class="meal-type">午餐</span><span class="meal-name">梓潼酥饼、片粉</span></div>
+                    <div class="meal-item"><span class="meal-type">晚餐</span><span class="meal-name">绵阳烧烤</span></div>
+                </div>
+            </div>
+
+            <div class="day-card">
+                <div class="day-header">
+                    <div class="day-number">6</div>
+                    <div class="day-title">自然生态 · 王朗秘境</div>
+                    <div class="day-date">3月29日</div>
+                </div>
+                <div class="attractions">
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🐼</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">王朗国家级自然保护区</div>
+                            <div class="attraction-desc">大熊猫栖息地，原始森林、雪山草甸、珍稀动植物</div>
+                            <div class="attraction-time">全天 8:00-17:00</div>
+                        </div>
+                    </div>
+                    <div class="attraction-item">
+                        <div class="attraction-icon">📸</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">竹根岔</div>
+                            <div class="attraction-desc">高山草甸，春季野花遍地，摄影胜地</div>
+                            <div class="attraction-time">下午</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="meals">
+                    <h4>🍽️ 今日美食</h4>
+                    <div class="meal-item"><span class="meal-type">早餐</span><span class="meal-name">打包早餐</span></div>
+                    <div class="meal-item"><span class="meal-type">午餐</span><span class="meal-name">景区简餐或自带干粮</span></div>
+                    <div class="meal-item"><span class="meal-type">晚餐</span><span class="meal-name">平武县特色藏餐或返回绵阳</span></div>
+                </div>
+            </div>
+
+            <div class="day-card">
+                <div class="day-header">
+                    <div class="day-number">7</div>
+                    <div class="day-title">文化收官 · 返程</div>
+                    <div class="day-date">3月30日</div>
+                </div>
+                <div class="attractions">
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🏺</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">绵阳博物馆</div>
+                            <div class="attraction-desc">了解绵阳历史文化，馆藏文物丰富</div>
+                            <div class="attraction-time">上午 9:00-11:30</div>
+                        </div>
+                    </div>
+                    <div class="attraction-item">
+                        <div class="attraction-icon">🛍️</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">购买特产</div>
+                            <div class="attraction-desc">梓潼酥饼、江油肥肠、绵阳米粉等特产</div>
+                            <div class="attraction-time">中午</div>
+                        </div>
+                    </div>
+                    <div class="attraction-item">
+                        <div class="attraction-icon">✈️</div>
+                        <div class="attraction-info">
+                            <div class="attraction-name">返程</div>
+                            <div class="attraction-desc">前往机场或车站，结束愉快的绵阳之旅</div>
+                            <div class="attraction-time">下午</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="meals">
+                    <h4>🍽️ 今日美食</h4>
+                    <div class="meal-item"><span class="meal-type">早餐</span><span class="meal-name">酒店早餐</span></div>
+                    <div class="meal-item"><span class="meal-type">午餐</span><span class="meal-name">告别午餐 - 绵阳特色菜</span></div>
+                </div>
+            </div>
+
+            <div class="budget">
+                <h2>💰 费用预算</h2>
+                <div class="budget-grid">
+                    <div class="budget-item">
+                        <div class="budget-label">交通费用</div>
+                        <div class="budget-value">¥500-800</div>
+                    </div>
+                    <div class="budget-item">
+                        <div class="budget-label">住宿费用</div>
+                        <div class="budget-value">¥2,100-3,500</div>
+                    </div>
+                    <div class="budget-item">
+                        <div class="budget-label">餐饮费用</div>
+                        <div class="budget-value">¥1,000-1,500</div>
+                    </div>
+                    <div class="budget-item">
+                        <div class="budget-label">门票费用</div>
+                        <div class="budget-value">¥600-900</div>
+                    </div>
+                    <div class="budget-item">
+                        <div class="budget-label">其他费用</div>
+                        <div class="budget-value">¥300-500</div>
+                    </div>
+                    <div class="budget-item">
+                        <div class="budget-label">总计预算</div>
+                        <div class="budget-value">¥4,500-7,200</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tips">
+                <h3>💡 温馨提示</h3>
+                <ul>
+                    <li>绵阳米粉是必吃美食，建议尝试不同口味（牛肉、肥肠、鸡汤等）</li>
+                    <li>窦圌山和王朗距离市区较远，建议早起出发</li>
+                    <li>3月底绵阳气温约15-22°C，建议带薄外套</li>
+                    <li>江油肥肠非常有名，但较辣，不能吃辣请提前告知</li>
+                    <li>科技城部分展馆可能需要提前预约</li>
+                    <li>建议下载"天府通"APP，方便乘坐公共交通</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>🌟 绵阳7天深度游行程规划 | 生成时间：2026年3月23日</p>
+            <p>祝您旅途愉快！</p>
+        </div>
+    </div>
+</body>
+</html>

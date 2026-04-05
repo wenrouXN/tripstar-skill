@@ -1,0 +1,12 @@
+{
+  "city": "绵阳",
+  "start_date": "2026-03-24",
+  "end_date": "2026-03-30",
+  "travel_days": 7,
+  "travelers": 1,
+  "transportation": "公共交通",
+  "accommodation": "舒适型酒店",
+  "preferences": ["历史文化", "自然风光", "美食", "科技"],
+  "free_text_input": "绵阳是科技之城，也是李白故里，希望参观科技城、李白纪念馆、品尝绵阳米粉等当地特色美食",
+  "budget_level": "medium"
+}

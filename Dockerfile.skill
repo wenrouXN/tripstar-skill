@@ -1,0 +1,38 @@
+# ================================
+# TripStar Skill - 精简版 Docker
+# 仅包含后端服务，无前端
+# ================================
+FROM python:3.10-slim
+
+WORKDIR /app
+
+# 安装系统依赖
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# 复制依赖文件并安装
+COPY requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
+
+# 安装 uv 并预下载 amap-mcp-server
+RUN pip install --no-cache-dir uv -i https://mirrors.aliyun.com/pypi/simple/ \
+    && uvx amap-mcp-server --help || true
+
+# 复制 Skill 代码
+COPY tripstar_skill/ ./tripstar_skill/
+COPY scripts/ ./scripts/
+
+# 设置环境变量
+ENV PYTHONPATH=/app
+ENV PYTHONUNBUFFERED=1
+
+# 创建非 root 用户
+RUN useradd -m -u 1000 tripstar && chown -R tripstar:tripstar /app
+USER tripstar
+
+# 暴露端口（可选，用于 API 模式）
+EXPOSE 8000
+
+# 默认命令
+CMD ["python", "-c", "print('TripStar Skill is ready. Use: python scripts/plan_trip.py --help')"]
