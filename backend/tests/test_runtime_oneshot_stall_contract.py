@@ -338,6 +338,71 @@ def test_database_url_resolves_to_container_data_dir_without_double_app(monkeypa
     assert database.get_database_url() == "sqlite+aiosqlite:////app/data/tripstar.db"
 
 
+def test_sqlite_schema_lock_path_is_derived_from_database_url():
+    assert database._get_sqlite_schema_lock_path(
+        "sqlite+aiosqlite:////app/data/tripstar.db"
+    ) == Path("/app/data/tripstar.db.schema.lock")
+    assert database._get_sqlite_schema_lock_path(
+        "postgresql+asyncpg://tripstar:test@db/tripstar"
+    ) is None
+
+
+@pytest.mark.asyncio
+async def test_create_tables_serializes_sqlite_schema_init(monkeypatch):
+    events = []
+
+    class _FakeConn:
+        async def run_sync(self, fn):
+            events.append(("run_sync", getattr(fn, "__name__", str(fn))))
+
+    class _FakeBegin:
+        async def __aenter__(self):
+            events.append(("begin_enter", None))
+            return _FakeConn()
+
+        async def __aexit__(self, exc_type, exc, tb):
+            events.append(("begin_exit", exc_type.__name__ if exc_type else None))
+            return False
+
+    class _FakeEngine:
+        def begin(self):
+            events.append(("engine_begin", None))
+            return _FakeBegin()
+
+    class _FakeLock:
+        def __enter__(self):
+            events.append(("lock_enter", None))
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            events.append(("lock_exit", exc_type.__name__ if exc_type else None))
+            return False
+
+    monkeypatch.setattr(
+        database,
+        "get_database_url",
+        lambda: "sqlite+aiosqlite:////app/data/tripstar.db",
+    )
+    monkeypatch.setattr(database, "init_engine", lambda: _FakeEngine())
+    monkeypatch.setattr(
+        database,
+        "_sqlite_schema_lock",
+        lambda database_url: _FakeLock(),
+        raising=False,
+    )
+
+    await database.create_tables()
+
+    assert events == [
+        ("lock_enter", None),
+        ("engine_begin", None),
+        ("begin_enter", None),
+        ("run_sync", "create_all"),
+        ("begin_exit", None),
+        ("lock_exit", None),
+    ]
+
+
 @pytest.mark.asyncio
 async def test_trip_planner_times_out_stalled_planner_agent_and_returns_fallback(
     monkeypatch,

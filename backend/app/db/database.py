@@ -1,9 +1,10 @@
 """Database configuration and session management using SQLAlchemy 2.0"""
 
 import os
+import fcntl
 from pathlib import Path
 from typing import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -120,13 +121,49 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
             await session.close()
 
 
+def _get_sqlite_schema_lock_path(database_url: str) -> Path | None:
+    """Return a sidecar lock path for sqlite schema initialization."""
+    prefixes = ("sqlite+aiosqlite:///", "sqlite:///")
+    for prefix in prefixes:
+        if database_url.startswith(prefix):
+            db_path = database_url.replace(prefix, "", 1)
+            return Path(db_path + ".schema.lock")
+    return None
+
+
+def _sqlite_schema_lock(database_url: str):
+    """Serialize sqlite schema initialization across multiple workers."""
+    lock_path = _get_sqlite_schema_lock_path(database_url)
+    if lock_path is None:
+        return nullcontext()
+
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_file = lock_path.open("w")
+    fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+
+    class _LockHandle:
+        def __enter__(self):
+            return lock_file
+
+        def __exit__(self, exc_type, exc, tb):
+            try:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            finally:
+                lock_file.close()
+            return False
+
+    return _LockHandle()
+
+
 async def create_tables():
     """Create all database tables"""
     from backend.app.models import trip_models
 
+    database_url = get_database_url()
     engine = init_engine()
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    with _sqlite_schema_lock(database_url):
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
     print("✅ Database tables created successfully")
 
