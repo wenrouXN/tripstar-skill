@@ -55,6 +55,7 @@ class TripSession(Base):
     """Trip planning session table"""
 
     __tablename__ = "trip_sessions"
+    __table_args__ = {'extend_existing': True}
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
@@ -105,6 +106,7 @@ class TripTask(Base):
     """Trip planning task table for tracking individual steps"""
 
     __tablename__ = "trip_tasks"
+    __table_args__ = {'extend_existing': True}
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
@@ -147,6 +149,7 @@ class TripPlan(Base):
     """Trip planning result table"""
 
     __tablename__ = "trip_plans"
+    __table_args__ = {'extend_existing': True}
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
@@ -188,6 +191,7 @@ class TripChatMessage(Base):
     """Chat message history table"""
 
     __tablename__ = "trip_chat_messages"
+    __table_args__ = {'extend_existing': True}
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())

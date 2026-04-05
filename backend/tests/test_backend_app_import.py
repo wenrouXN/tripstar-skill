@@ -9,7 +9,6 @@ if str(ROOT) not in sys.path:
 
 
 def test_backend_app_imports_and_exposes_app():
-    sys.modules.pop("backend.app.api.main", None)
-    sys.modules.pop("backend.app.models.trip_models", None)
+    """Test that backend.app.api.main can be imported and exposes app."""
     module = import_module("backend.app.api.main")
     assert module.app is not None

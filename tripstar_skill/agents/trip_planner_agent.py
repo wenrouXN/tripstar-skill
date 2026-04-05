@@ -159,6 +159,14 @@ class MultiAgentTripPlanner:
             await asyncio.sleep(5)
             await self._emit_progress(progress_callback, progress, message)
 
+        while True:
+            await asyncio.sleep(5)
+            await self._emit_progress(
+                progress_callback,
+                99,
+                "正在等待大模型返回最终结果...",
+            )
+
     async def _run_planner_step(
         self,
         query: str,

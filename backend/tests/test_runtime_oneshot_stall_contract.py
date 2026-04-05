@@ -275,7 +275,9 @@ async def test_trip_planner_uses_http_amap_service_results(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_trip_planner_emits_generation_heartbeats_when_llm_is_slow(monkeypatch):
+async def test_trip_planner_keeps_emitting_progress_beyond_95_when_llm_is_slow(
+    monkeypatch,
+):
     fake_service = _RecordingAmapService()
     progress_recorder = _ProgressRecorder()
 
@@ -294,7 +296,7 @@ async def test_trip_planner_emits_generation_heartbeats_when_llm_is_slow(monkeyp
 
     async def _patched_sleep(seconds: float):
         if seconds >= 5:
-            await original_sleep(0)
+            await original_sleep(0.001)
             return
         await original_sleep(seconds)
 
@@ -314,7 +316,7 @@ async def test_trip_planner_emits_generation_heartbeats_when_llm_is_slow(monkeyp
     result = await planner.plan_trip(request, progress_recorder)
 
     assert result.city == "北京"
-    assert progress_recorder.events == [
+    assert progress_recorder.events[:9] == [
         (10, "正在搜索景点..."),
         (30, "正在查询天气..."),
         (50, "正在搜索酒店..."),
@@ -325,6 +327,8 @@ async def test_trip_planner_emits_generation_heartbeats_when_llm_is_slow(monkeyp
         (90, "正在整理最终输出..."),
         (95, "正在校验结果结构..."),
     ]
+    assert any(progress > 95 for progress, _ in progress_recorder.events)
+    assert any(progress == 99 for progress, _ in progress_recorder.events)
 
 
 def test_database_url_resolves_to_container_data_dir_without_double_app(monkeypatch):
@@ -332,6 +336,71 @@ def test_database_url_resolves_to_container_data_dir_without_double_app(monkeypa
     monkeypatch.setattr(Path, "mkdir", lambda self, parents=False, exist_ok=False: None)
 
     assert database.get_database_url() == "sqlite+aiosqlite:////app/data/tripstar.db"
+
+
+def test_sqlite_schema_lock_path_is_derived_from_database_url():
+    assert database._get_sqlite_schema_lock_path(
+        "sqlite+aiosqlite:////app/data/tripstar.db"
+    ) == Path("/app/data/tripstar.db.schema.lock")
+    assert database._get_sqlite_schema_lock_path(
+        "postgresql+asyncpg://tripstar:test@db/tripstar"
+    ) is None
+
+
+@pytest.mark.asyncio
+async def test_create_tables_serializes_sqlite_schema_init(monkeypatch):
+    events = []
+
+    class _FakeConn:
+        async def run_sync(self, fn):
+            events.append(("run_sync", getattr(fn, "__name__", str(fn))))
+
+    class _FakeBegin:
+        async def __aenter__(self):
+            events.append(("begin_enter", None))
+            return _FakeConn()
+
+        async def __aexit__(self, exc_type, exc, tb):
+            events.append(("begin_exit", exc_type.__name__ if exc_type else None))
+            return False
+
+    class _FakeEngine:
+        def begin(self):
+            events.append(("engine_begin", None))
+            return _FakeBegin()
+
+    class _FakeLock:
+        def __enter__(self):
+            events.append(("lock_enter", None))
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            events.append(("lock_exit", exc_type.__name__ if exc_type else None))
+            return False
+
+    monkeypatch.setattr(
+        database,
+        "get_database_url",
+        lambda: "sqlite+aiosqlite:////app/data/tripstar.db",
+    )
+    monkeypatch.setattr(database, "init_engine", lambda: _FakeEngine())
+    monkeypatch.setattr(
+        database,
+        "_sqlite_schema_lock",
+        lambda database_url: _FakeLock(),
+        raising=False,
+    )
+
+    await database.create_tables()
+
+    assert events == [
+        ("lock_enter", None),
+        ("engine_begin", None),
+        ("begin_enter", None),
+        ("run_sync", "create_all"),
+        ("begin_exit", None),
+        ("lock_exit", None),
+    ]
 
 
 @pytest.mark.asyncio
